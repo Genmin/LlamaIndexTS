@@ -1,6 +1,8 @@
 import { MetadataMode, type BaseNode } from "@llamaindex/core/schema";
 import {
   BaseVectorStore,
+  FilterCondition,
+  FilterOperator,
   metadataDictToNode,
   nodeToMetadata,
   type MetadataFilters,
@@ -188,7 +190,26 @@ export class SupabaseVectorStore extends BaseVectorStore {
    */
   private toSupabaseFilter(queryFilters: MetadataFilters | undefined) {
     if (queryFilters?.filters && queryFilters.filters.length > 0) {
+      const condition = queryFilters.condition ?? FilterCondition.AND;
+      if (condition !== FilterCondition.AND) {
+        throw new Error(
+          `Filter condition ${condition} is not supported by SupabaseVectorStore`,
+        );
+      }
+
       return queryFilters.filters.reduce<SupabaseFilter>((acc, curr) => {
+        const operator = curr.operator ?? FilterOperator.EQ;
+        if (operator !== FilterOperator.EQ) {
+          throw new Error(
+            `Filter operator ${operator} is not supported by SupabaseVectorStore`,
+          );
+        }
+        if (Object.prototype.hasOwnProperty.call(acc, curr.key)) {
+          throw new Error(
+            `Duplicate filter key ${curr.key} is not supported by SupabaseVectorStore`,
+          );
+        }
+
         acc[curr.key] = curr.value;
         return acc;
       }, {});

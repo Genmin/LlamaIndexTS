@@ -1,6 +1,7 @@
 import { Settings } from "@llamaindex/core/global";
 import { Document } from "@llamaindex/core/schema";
 import {
+  FilterCondition,
   FilterOperator,
   MetadataFilters,
   VectorStoreQueryMode,
@@ -142,6 +143,125 @@ describe("SupabaseVectorStore", async () => {
         match_count: 5,
         filter: { category: "test" },
       });
+    });
+
+    it("should combine equality filters for the match_documents RPC call", async () => {
+      const doc = new Document({
+        text: "Test document",
+        metadata: { category: "test", author: "Jane Smith" },
+      });
+      doc.embedding = mockEmbedding;
+
+      const filters: MetadataFilters = {
+        filters: [
+          {
+            key: "category",
+            value: "test",
+            operator: FilterOperator.EQ,
+          },
+          {
+            key: "author",
+            value: "Jane Smith",
+            operator: FilterOperator.EQ,
+          },
+        ],
+      };
+
+      await vectorStore.query({
+        queryEmbedding: doc.embedding!,
+        similarityTopK: 5,
+        filters,
+        mode: VectorStoreQueryMode.DEFAULT,
+      });
+
+      expect(rpcSpy).toHaveBeenCalledWith("match_documents", {
+        query_embedding: doc.embedding,
+        match_count: 5,
+        filter: { category: "test", author: "Jane Smith" },
+      });
+    });
+
+    it("should reject unsupported filter operators", async () => {
+      const filters: MetadataFilters = {
+        filters: [
+          {
+            key: "category",
+            value: "test",
+            operator: FilterOperator.NE,
+          },
+        ],
+      };
+
+      await expect(
+        vectorStore.query({
+          queryEmbedding: mockEmbedding,
+          similarityTopK: 5,
+          filters,
+          mode: VectorStoreQueryMode.DEFAULT,
+        }),
+      ).rejects.toThrow(
+        "Filter operator != is not supported by SupabaseVectorStore",
+      );
+      expect(rpcSpy).not.toHaveBeenCalled();
+    });
+
+    it("should reject OR filter conditions", async () => {
+      const filters: MetadataFilters = {
+        condition: FilterCondition.OR,
+        filters: [
+          {
+            key: "category",
+            value: "test",
+            operator: FilterOperator.EQ,
+          },
+          {
+            key: "category",
+            value: "demo",
+            operator: FilterOperator.EQ,
+          },
+        ],
+      };
+
+      await expect(
+        vectorStore.query({
+          queryEmbedding: mockEmbedding,
+          similarityTopK: 5,
+          filters,
+          mode: VectorStoreQueryMode.DEFAULT,
+        }),
+      ).rejects.toThrow(
+        "Filter condition or is not supported by SupabaseVectorStore",
+      );
+      expect(rpcSpy).not.toHaveBeenCalled();
+    });
+
+    it("should reject duplicate filter keys", async () => {
+      const filters: MetadataFilters = {
+        filters: [
+          {
+            key: "category",
+            value: "test",
+            operator: FilterOperator.EQ,
+          },
+          {
+            key: "category",
+            value: "demo",
+            operator: FilterOperator.EQ,
+          },
+        ],
+      };
+
+      await expect(
+        vectorStore.query({
+          queryEmbedding: mockEmbedding,
+          similarityTopK: 5,
+          filters,
+          mode: VectorStoreQueryMode.DEFAULT,
+        }),
+      ).rejects.toThrow(
+        "Duplicate filter key category is not supported by SupabaseVectorStore",
+      );
+      expect(rpcSpy).not.toHaveBeenCalled();
     });
   });
 });

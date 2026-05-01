@@ -109,7 +109,10 @@ console.log(response.toString());
 
 ## Query with filters
 
-You can filter documents based on metadata when querying:
+You can filter documents based on metadata when querying. The default
+`match_documents` SQL function above uses Postgres JSONB containment
+(`metadata @> filter`), so the built-in Supabase vector store supports equality
+metadata filters combined with `and`.
 
 ```ts
 import { FilterOperator, MetadataFilters } from "llamaindex";
@@ -125,11 +128,12 @@ const filters: MetadataFilters = {
   ],
 };
 
-// Query with filters
-const filteredResponse = await vectorStore.query({
-  queryEmbedding: embedModel.getQueryEmbedding("What is vector search?"),
-  similarityTopK: 5,
-  filters,
+const filteredQueryEngine = index.asQueryEngine({
+  preFilters: filters,
+});
+
+const filteredResponse = await filteredQueryEngine.query({
+  query: "What is vector search?",
 });
 ```
 
